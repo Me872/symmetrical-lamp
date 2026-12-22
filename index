@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="night">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Alchemix · mix anything</title>
+<style>
+:root{--ac:#f2c14e;--r:14px;--serif:"Iowan Old Style",Palatino,Georgia,serif}
+[data-theme=night]{--bg:#0b0a14;--g1:#2a1b4d;--g2:#10324a;--pn:rgba(22,19,38,.72);--t:#efeaff;--m:#9b94b8;--chip:rgba(255,255,255,.07);--ln:rgba(255,255,255,.13);--dot:rgba(255,255,255,.07)}
+[data-theme=dawn]{--bg:#f4ede0;--g1:#f7d9b5;--g2:#cfe3e8;--pn:rgba(255,250,240,.8);--t:#2a2218;--m:#7d6f5a;--chip:rgba(0,0,0,.05);--ln:rgba(0,0,0,.14);--dot:rgba(0,0,0,.09);--ac:#b8741a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{height:100%;margin:0;overflow:hidden}
+body{background:radial-gradient(900px 600px at 15% 10%,var(--g1),transparent 60%),radial-gradient(800px 600px at 90% 90%,var(--g2),transparent 60%),var(--bg);color:var(--t);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;grid-template-columns:1fr 310px;user-select:none}
+button,input,select{font:inherit;color:inherit}
+button{background:var(--chip);border:1px solid var(--ln);border-radius:10px;padding:6px 12px;cursor:pointer;transition:.15s}
+button:hover{border-color:var(--ac);box-shadow:0 0 14px -4px var(--ac)}button.pri{background:var(--ac);color:#17110a;border-color:var(--ac);font-weight:600}
+#main{position:relative;min-width:0;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:10px;padding:14px 18px;z-index:3;flex-wrap:wrap}
+h1{margin:0;font:600 1.55rem var(--serif);letter-spacing:.06em;background:linear-gradient(90deg,var(--ac),#ff8fb1,var(--ac));-webkit-background-clip:text;background-clip:text;color:transparent}
+#stats{color:var(--m);font-size:.85em;flex:1}
+#cvs{position:relative;flex:1;overflow:hidden;background-image:radial-gradient(var(--dot) 1.2px,transparent 1.3px);background-size:26px 26px}
+#empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--m);text-align:center;pointer-events:none;font:italic 1.1rem var(--serif);padding:20px}
+#st{position:absolute;left:16px;bottom:12px;font-size:.8em;color:var(--m);pointer-events:none;z-index:2}
+.it,.chip{display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:999px;background:var(--chip);border:1px solid var(--ln);backdrop-filter:blur(8px);cursor:grab;white-space:nowrap;touch-action:none;transition:box-shadow .2s,border-color .2s,transform .15s}
+.it b,.chip b{font-weight:400;font-size:1.15em}.it{position:absolute;box-shadow:0 6px 22px -10px #000;animation:in .25s ease-out;z-index:1}
+.it:hover,.chip:hover{border-color:var(--ac);box-shadow:0 0 18px -4px var(--ac)}
+.it.drag{position:fixed;cursor:grabbing;transform:scale(1.08) rotate(-2deg);box-shadow:0 16px 30px -12px #000,0 0 22px -4px var(--ac)}
+.it.hot{border-color:var(--ac);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 40%,transparent),0 0 26px var(--ac)}
+.it.load{width:46px;height:38px;justify-content:center;color:var(--ac);animation:spin 1s linear infinite;border-style:dashed}
+.it.pop{animation:pop .45s cubic-bezier(.2,1.6,.4,1)}
+.chip.orig{border-color:color-mix(in srgb,var(--ac) 60%,transparent)}.chip.orig::after{content:"★";color:var(--ac);font-size:.75em}
+.chip.flash{animation:fl .6s 5}
+@keyframes in{from{opacity:0;transform:scale(.7)}}@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pop{0%{transform:scale(.2)}100%{transform:scale(1)}}@keyframes fl{50%{box-shadow:0 0 0 4px var(--ac);border-color:var(--ac)}}
+#side{background:var(--pn);backdrop-filter:blur(16px);border-left:1px solid var(--ln);display:flex;flex-direction:column;min-height:0;transition:.2s}
+#side.del{box-shadow:inset 0 0 0 2px #e5545480,inset 0 0 60px #e5545440}
+#tools{display:flex;gap:6px;padding:12px}#q{flex:1;min-width:0;background:var(--chip);border:1px solid var(--ln);border-radius:10px;padding:6px 10px;user-select:text}
+#q:focus{outline:none;border-color:var(--ac)}#list{flex:1;overflow:auto;padding:4px 12px 16px;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start}
+.sp{position:absolute;width:7px;height:7px;border-radius:50%;background:var(--ac);pointer-events:none;z-index:9;animation:sp .8s ease-out forwards}
+@keyframes sp{to{transform:translate(var(--dx),var(--dy)) scale(0);opacity:0}}
+#toast{position:fixed;left:50%;top:18px;transform:translate(-50%,-90px);background:var(--pn);backdrop-filter:blur(14px);border:1px solid var(--ac);border-radius:14px;padding:10px 18px;z-index:20;transition:.35s cubic-bezier(.2,1.4,.4,1);box-shadow:0 10px 40px -10px #000}
+#toast.on{transform:translate(-50%,0)}
+.modal{position:fixed;inset:0;background:#0008;display:none;place-items:center;z-index:15;backdrop-filter:blur(4px)}.modal.on{display:grid}
+.card{background:var(--pn);backdrop-filter:blur(20px);border:1px solid var(--ln);border-radius:18px;width:min(560px,94vw);max-height:84vh;overflow:auto;padding:20px 24px;user-select:text;background-color:var(--bg)}
+.card h2{margin:0 0 10px;font:600 1.3rem var(--serif);color:var(--ac)}
+.f{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:6px 0;font-size:.92em}
+.f input[type=text],.f input[type=password],.f select{background:var(--chip);border:1px solid var(--ln);border-radius:8px;padding:4px 8px;width:55%}
+.rec{padding:6px 0;border-bottom:1px solid var(--ln);font-size:.92em}.rec span{color:var(--m)}
+@media(max-width:760px){body{grid-template-columns:1fr;grid-template-rows:1fr 38%}#side{border-left:0;border-top:1px solid var(--ln)}}
+.chip,.it{border-left:3px solid hsl(var(--h,40) 70% 60%)}.chip.fav::before{content:"♥";color:#ff6b8b;font-size:.75em}
+body.calm *{animation:none!important;transition:none!important}
+#bk{font-size:.75em;padding:3px 10px;border-radius:999px;border:1px solid var(--ln);background:var(--chip);white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="main">
+  <header>
+    <h1>ALCHEMIX</h1><span id="stats"></span><span id="bk"></span>
+    <button id="hint">💡 Hint</button><button id="sur">🎲 Surprise</button><button id="und">↩ Undo</button><button id="arr">▦ Arrange</button><button id="book">📖 Recipes</button><button id="clear">🧹 Clear</button><button id="cfg">⚙</button>
+  </header>
+  <div id="cvs"><div id="empty">Drag elements here.<br>Drop one onto another to discover something new.</div><div id="st"></div></div>
+</div>
+<aside id="side">
+  <div id="tools"><input id="q" placeholder="Search…" autocomplete="off"><select id="sort" style="background:var(--chip);border:1px solid var(--ln);border-radius:10px"><option value="recent">Recent</option><option value="az">A–Z</option><option value="depth">Depth</option></select></div>
+  <div id="list"></div>
+</aside>
+<div id="toast"></div>
+<div class="modal" id="m_book"><div class="card"><div id="tabs" style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap"><button data-tab="rec" class="pri">Recipes</button><button data-tab="his">History</button><button data-tab="tro">Trophies</button><button data-tab="sta">Stats</button><button id="copyl" style="margin-left:auto">Copy list</button></div><input id="bq" placeholder="Search discoveries…" style="width:100%;background:var(--chip);border:1px solid var(--ln);border-radius:8px;padding:6px 10px;margin-bottom:8px"><div id="blist"></div></div></div>
+<div class="modal" id="m_cfg"><div class="card" id="cfgc"></div></div>
+<input type="file" id="file" accept=".json" hidden>
+<script>
+const $=s=>document.querySelector(s),API='https://aihorde.net/api/v2',cvs=$('#cvs'),side=$('#side');
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const BASE={Water:'💧',Fire:'🔥',Earth:'🌍',Wind:'🌬️'};
+const D=()=>({found:{...BASE},order:Object.keys(BASE),recipes:{},orig:[],depth:{},fav:[],hist:[],ach:[],daily:{d:'',n:0},stats:{},canvas:[],cfg:{ondev:false,wmodel:'Qwen2.5-0.5B-Instruct-q4f16_1-MLC',style:'classic',vol:1,retries:3,motion:true,ai:true,key:'0000000000',models:'',temp:.7,sound:true,theme:'night',sort:'recent'}});
+let S;try{S=JSON.parse(localStorage.alchemy1);S={...D(),...S};S.cfg={...D().cfg,...S.cfg};if(!S.found)throw 0}catch(e){S=D()}
+const save=()=>{try{localStorage.alchemy1=JSON.stringify(S)}catch(e){}};
+const keyOf=(a,b)=>[a,b].sort().join('+');
+const setSt=t=>$('#st').textContent=t;
+let toastT;function toast(t){const e=$('#toast');e.innerHTML=t;e.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('on'),2600)}
+
+/* ---------- sound & fx ---------- */
+let ac;const initAudio=()=>{if(!ac&&S.cfg.sound)try{ac=new AudioContext()}catch(e){}};
+function tone(f,d=.12,t='sine',v=.07,at=0){if(!ac||!S.cfg.sound)return;const o=ac.createOscillator(),g=ac.createGain(),n=ac.currentTime+at;o.type=t;o.frequency.value=f;g.gain.setValueAtTime(v*S.cfg.vol,n);g.gain.exponentialRampToValueAtTime(.0001,n+d);o.connect(g).connect(ac.destination);o.start(n);o.stop(n+d)}
+const pop=()=>tone(320,.09,'triangle'),chime=()=>[660,880,1320].forEach((f,i)=>tone(f,.28,'sine',.06,i*.09));
+function sparks(x,y){for(let i=0;i<16;i++){const s=document.createElement('i'),a=Math.random()*6.28,d=30+Math.random()*60;s.className='sp';s.style.cssText=`left:${x}px;top:${y}px;--dx:${Math.cos(a)*d}px;--dy:${Math.sin(a)*d}px`;cvs.append(s);setTimeout(()=>s.remove(),800)}}
+
+/* ---------- sidebar ---------- */
+const today=()=>new Date().toISOString().slice(0,10);
+const recipeOf=n=>{const k=Object.keys(S.recipes).find(k=>S.recipes[k]==n);return k?k.replace('+',' + '):'base element'};
+function sideRender(){
+  const q=$('#q').value.toLowerCase(),m=S.cfg.sort;let ns=S.order.slice();
+  if(m=='az')ns.sort();else if(m=='depth')ns.sort((a,b)=>(S.depth[b]||0)-(S.depth[a]||0));else ns.reverse();
+  ns.sort((a,b)=>S.fav.includes(b)-S.fav.includes(a));
+  $('#list').innerHTML=ns.filter(n=>n.toLowerCase().includes(q)).map(n=>`<div class="chip${S.orig.includes(n)?' orig':''}${S.fav.includes(n)?' fav':''}" data-n="${esc(n)}" style="--h:${((S.depth[n]||0)*37)%360}" title="${esc(recipeOf(n))} · depth ${S.depth[n]||0}"><b>${S.found[n]}</b>${esc(n)}</div>`).join('');
+  const dn=S.daily.d==today()?S.daily.n:0;
+  $('#stats').textContent=`✦ ${S.order.length} · ★ ${S.orig.length} deep · ${Object.keys(S.recipes).length} recipes · 🎯 ${Math.min(dn,10)}/10 today`;
+  $('#sort').value=m;
+}
+$('#q').oninput=sideRender;$('#sort').onchange=e=>{S.cfg.sort=e.target.value;save();sideRender()};
+
+/* ---------- canvas items & dragging ---------- */
+let drag=null,z=5,start=null;
+function place(d,x,y){d.style.left=x-d.offsetWidth/2+'px';d.style.top=y-d.offsetHeight/2+'px'}
+function spawn(n,x,y){const d=document.createElement('div');d.className='it';d.dataset.n=n;d.innerHTML=`<b>${S.found[n]}</b>${esc(n)}`;d.style.setProperty('--h',((S.depth[n]||0)*37)%360);cvs.append(d);place(d,x,y);empty();return d}
+const empty=()=>$('#empty').style.display=cvs.querySelector('.it')?'none':'grid';
+const rel=e=>{const r=cvs.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+const ctr=el=>{const r=el.getBoundingClientRect();return[(r.left+r.right)/2,(r.top+r.bottom)/2]};
+function target(){if(!drag)return null;const[cx,cy]=ctr(drag);let t=null;cvs.querySelectorAll('.it').forEach(o=>{o.classList.remove('hot');if(o==drag||o.classList.contains('load'))return;const r=o.getBoundingClientRect();if(cx>r.left&&cx<r.right&&cy>r.top&&cy<r.bottom)t=o});if(t)t.classList.add('hot');return t}
+let off={x:0,y:0},lastPT='mouse';
+const inSide=e=>{const r=side.getBoundingClientRect();return e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom};
+function follow(e){if(!drag)return;drag.style.left=e.clientX-off.x-drag.offsetWidth/2+'px';drag.style.top=e.clientY-off.y-drag.offsetHeight/2+'px'}
+function begin(d,e,o){drag=d;off=o;d.style.zIndex=50;d.classList.add('drag');follow(e)}
+document.addEventListener('pointerdown',e=>{
+  if(e.button)return;lastPT=e.pointerType;initAudio();
+  const c=e.target.closest('.chip'),t=e.target.closest('.it');
+  if(c){e.preventDefault();const[x,y]=rel(e);start={x:e.clientX,y:e.clientY,chip:1};begin(spawn(c.dataset.n,x,y),e,{x:0,y:0})}
+  else if(t&&!t.classList.contains('load')){e.preventDefault();const[cx,cy]=ctr(t);start={x:e.clientX,y:e.clientY};begin(t,e,{x:e.clientX-cx,y:e.clientY-cy})}});
+window.addEventListener('pointermove',e=>{if(!drag)return;follow(e);target();side.classList.toggle('del',inSide(e))});
+function finish(e,cancel){
+  if(!drag)return;
+  const d=drag,t=cancel?null:target(),over=!cancel&&inSide(e);drag=null;
+  const[cx,cy]=ctr(d);d.classList.remove('drag');d.style.zIndex=++z;side.classList.remove('del');
+  cvs.querySelectorAll('.hot').forEach(o=>o.classList.remove('hot'));
+  const cr=cvs.getBoundingClientRect(),moved=Math.hypot(e.clientX-start.x,e.clientY-start.y)>6;
+  if(start.chip&&!moved&&!cancel){place(d,cr.width*(.25+Math.random()*.5),cr.height*(.25+Math.random()*.5));persist();return}
+  if(over){d.remove();empty();persist();return}
+  const hw=d.offsetWidth/2,hh=d.offsetHeight/2;
+  place(d,Math.max(hw,Math.min(cr.width-hw,cx-cr.left)),Math.max(hh,Math.min(cr.height-hh,cy-cr.top)));
+  if(t)combine(d,t);else persist()}
+window.addEventListener('pointerup',e=>finish(e));
+window.addEventListener('pointercancel',e=>finish(e,true));
+window.addEventListener('blur',()=>{if(drag)finish({clientX:0,clientY:0},true)});
+cvs.addEventListener('dblclick',e=>{const t=e.target.closest('.it');if(t&&!t.classList.contains('load')){const[x,y]=ctr(t),r=cvs.getBoundingClientRect();spawn(t.dataset.n,x-r.left+28,y-r.top+28)}});
+cvs.addEventListener('contextmenu',e=>{const t=e.target.closest('.it');if(t){e.preventDefault();if(lastPT=='mouse'){t.remove();empty()}}});
+$('#clear').onclick=()=>{cvs.querySelectorAll('.it').forEach(i=>i.remove());empty()};
+
+/* ---------- combining (always AI) ---------- */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms)),pending={},undoS=[];let npend=0;
+const title=s=>s.split(' ').map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(' ');
+const N=()=>S.order.length-4,MD=()=>Math.max(0,...Object.values(S.depth));
+const ACH=[['✨','First Spark','Discover your first element',()=>N()>=1],['🔥','Apprentice','10 discoveries',()=>N()>=10],['⚗️','Adept','25 discoveries',()=>N()>=25],['🧙','Alchemist','50 discoveries',()=>N()>=50],['👑','Archmage','100 discoveries',()=>N()>=100],['🌌','Demiurge','250 discoveries',()=>N()>=250],['🕳️','Deep Diver','Reach chain depth 5',()=>MD()>=5],['🌀','Abyssal','Reach chain depth 10',()=>MD()>=10],['🔧','Tinkerer','100 combinations',()=>(S.stats.combos||0)>=100],['🤪','Obsessed','500 combinations',()=>(S.stats.combos||0)>=500],['♥','Collector','Favourite 5 elements',()=>S.fav.length>=5],['🎯','Daily Grind','10 discoveries in one day',()=>S.daily.d==today()&&S.daily.n>=10]];
+function check(){let n=0;for(const[ic,nm,d,f]of ACH)if(!S.ach.includes(nm)&&f()){S.ach.push(nm);n++;setTimeout(()=>{toast(`🏆 ${ic} <b>${nm}</b> — ${d}`);chime()},1400*n)}save()}
+function parse(t){
+  t=(t||'').trim().split('\n')[0];if(t.includes('='))t=t.split('=').pop().trim();const m=t.match(/^(\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*)\s*(.*)$/u);
+  const e=m?m[1]:'❔';let n=(m?m[2]:t).replace(/[^\p{L}\d '-]/gu,'').trim().split(/\s+/).slice(0,3).join(' ').slice(0,26);
+  return n.length>1?{e,n:title(n)}:null;
+}
+async function combine(a,b){
+  const na=a.dataset.n,nb=b.dataset.n,key=keyOf(na,nb),cr=cvs.getBoundingClientRect(),[cx,cy]=ctr(b),[ax,ay]=ctr(a),x=cx-cr.left,y=cy-cr.top;
+  a.remove();b.remove();pop();S.stats.combos=(S.stats.combos||0)+1;
+  const ph=document.createElement('div');ph.className='it load';ph.textContent='✦';cvs.append(ph);place(ph,x,y);
+  let name=S.recipes[key],isNew=false;
+  if(name)await sleep(220);
+  else{npend++;
+    try{const res=await(pending[key]||(pending[key]=resolve(na,nb)));
+      if(S.recipes[key])name=S.recipes[key];else{const L=learn(key,res);name=L.n;isNew=L.isNew;srcNow=res.src}}
+    catch(e){ph.remove();spawn(na,ax-cr.left,ay-cr.top);spawn(nb,x,y);S.stats.fail=(S.stats.fail||0)+1;save();toast(`⚠ The AI couldn’t answer (${esc(e.message)}). Your elements are back — try again.`);return}
+    finally{delete pending[key];npend--;setSt(npend?`${npend} combining…`:'')}}
+  S.hist.push({k:key,n:name,t:Date.now()});if(S.hist.length>300)S.hist.shift();
+  ph.remove();const d=spawn(name,x,y);d.classList.add('pop');d.style.zIndex=++z;
+  undoS.push({a:[na,ax-cr.left,ay-cr.top],b:[nb,x,y],d});if(undoS.length>20)undoS.shift();
+  if(isNew){sparks(x,y);chime();toast(`✨ New discovery: ${S.found[name]} <b>${esc(name)}</b><small style="opacity:.6"> · ${srcNow}</small>${S.orig.includes(name)?' <span style="color:var(--ac)">★ deep find</span>':''}`);
+    setTimeout(()=>{const c=[...document.querySelectorAll('#list .chip')].find(c=>c.dataset.n==name);c&&c.classList.add('flash')},50)}
+  save();check();persist();
+}
+function undo(){const u=undoS.pop();if(!u)return toast('Nothing to undo');u.d.remove();spawn(...u.a);spawn(...u.b);S.stats.undo=(S.stats.undo||0)+1;save()}
+function learn(key,r){
+  const ex=Object.keys(S.found).find(k=>k.toLowerCase()==r.n.toLowerCase()),n=ex||r.n,isNew=!S.found[n];S.recipes[key]=n;
+  if(isNew){const[p,q]=key.split('+'),dp=1+Math.max(S.depth[p]||0,S.depth[q]||0);S.found[n]=r.e;S.order.push(n);S.depth[n]=dp;if(dp>=4)S.orig.push(n);
+    if(S.daily.d!=today())S.daily={d:today(),n:0};S.daily.n++}
+  sideRender();return{n,isNew}}
+async function resolve(a,b){
+  let err;for(let i=0;i<S.cfg.retries;i++){
+    try{setSt(i?`Retrying (${i+1}/${S.cfg.retries})…`:`Asking ${S.cfg.ondev?'the on-device model':'the Horde'}…`);const t0=Date.now(),r=await askAI(a,b,i);const kk=S.cfg.ondev?'local':'ai',wk=S.cfg.ondev?'localwait':'wait';S.stats[kk]=(S.stats[kk]||0)+1;S.stats[wk]=(S.stats[wk]||0)+Date.now()-t0;if(r){r.src=S.cfg.ondev?'on-device':'horde';return r}err=new Error('unusable reply')}
+    catch(e){err=e}}
+  throw err}
+const STY={classic:'',silly:'Be playful and witty. ',scientific:'Prefer scientific and technological results. ',fantasy:'Prefer magical and mythical results. ',historical:'Prefer historical and cultural results. '};
+async function askAI(a,b,att=0){
+  const c=S.cfg,ex=Object.entries(S.recipes).slice(-6).map(([k,v])=>{const[x,y]=k.split('+');return`${x} + ${y} = ${S.found[v]} ${v}`});
+  const prompt='Alchemy game. Combine two things into one new, sensible thing. '+(STY[c.style]||'')+'Reply with one emoji and a short name (1-3 words).\n'+['Water + Fire = 💨 Steam','Earth + Water = 🌱 Plant','Fire + Earth = 🌋 Lava'].concat(ex).join('\n')+`\n${a} + ${b} =`;
+  if(c.ondev)return askLocal(prompt,att);
+  const H={'Content-Type':'application/json',apikey:c.key||'0000000000'},HOSTS=['https://aihorde.net/api/v2','https://stablehorde.net/api/v2'];
+  const body={prompt,params:{n:1,max_context_length:1024,max_length:16,temperature:Math.min(1.5,+c.temp+att*.1),top_p:.9,rep_pen:1.1,stop_sequence:['\n']},trusted_workers:false,slow_workers:true};
+  const ms=c.models.split(',').map(x=>x.trim()).filter(Boolean);if(ms.length)body.models=ms;
+  let r,j,host;for(host of HOSTS){try{r=await fetch(host+'/generate/text/async',{method:'POST',headers:H,body:JSON.stringify(body)});j=await r.json();break}catch(e){r=null}}
+  if(!r)throw new Error('could not reach AI Horde — open the saved file directly in your browser (not a preview), disable ad-blockers, check your connection');
+  if(!r.ok||!j.id)throw new Error(j.message||'HTTP '+r.status);
+  let bad=0;const t0=Date.now();
+  while(Date.now()-t0<90000){
+    await sleep(1800);
+    let q;try{q=await(await fetch(host+'/generate/text/status/'+j.id)).json()}catch(e){if(++bad>5)throw e;continue}
+    if(q.faulted)throw new Error('worker faulted');
+    if(q.done&&q.generations&&q.generations[0])return parse(q.generations[0].text);
+    setSt(`Horde queue ${q.queue_position??'?'} · ~${q.wait_time??'?'}s`);
+  }
+  fetch(host+'/generate/text/status/'+j.id,{method:'DELETE'}).catch(()=>{});throw new Error('timed out');
+}
+/* ---------- on-device AI (WebLLM) ---------- */
+const WM=['Qwen2.5-0.5B-Instruct-q4f16_1-MLC','SmolLM2-360M-Instruct-q4f16_1-MLC','Llama-3.2-1B-Instruct-q4f16_1-MLC','Qwen2.5-1.5B-Instruct-q4f16_1-MLC','Llama-3.2-3B-Instruct-q4f16_1-MLC','Phi-3.5-mini-instruct-q4f16_1-MLC'];
+let WL=null,eng=null,engId=null;
+const allModels=()=>WL?WL.prebuiltAppConfig.model_list.map(m=>m.model_id):WM;
+async function getEngine(){
+  const id=S.cfg.wmodel;if(eng&&engId==id)return eng;
+  if(!navigator.gpu)throw new Error('WebGPU is not available in this browser — use a recent Chrome or Edge');
+  if(!WL)WL=await import('https://esm.run/@mlc-ai/web-llm');
+  const cb=p=>setSt('On-device model: '+Math.round((p.progress||0)*100)+'% — '+(p.text||'').slice(0,60));
+  if(!eng)eng=await WL.CreateMLCEngine(id,{initProgressCallback:cb});else{eng.setInitProgressCallback&&eng.setInitProgressCallback(cb);await eng.reload(id)}
+  engId=id;setSt('');return eng}
+async function askLocal(prompt,att){
+  const e=await getEngine();setSt('🖥 Thinking on-device…');
+  const r=await e.chat.completions.create({messages:[{role:'system',content:'You are the engine of an alchemy crafting game. Answer with exactly one emoji, a space, then a 1-3 word name. No explanations.'},{role:'user',content:prompt}],temperature:Math.min(1.5,+S.cfg.temp+att*.1),max_tokens:16,top_p:.9});
+  setSt('');return parse(r.choices[0].message.content)}
+const badge=()=>$('#bk').textContent=S.cfg.ondev?'🖥 on-device · '+S.cfg.wmodel.split('-q4')[0]:'☁ AI Horde';
+let srcNow='';
+async function refreshWst(){const e=$('#wst');if(!e)return;if(!WL){e.textContent=S.cfg.ondev?'(load once to check)':'';return}
+  try{e.textContent=(await WL.hasModelInCache(S.cfg.wmodel))?'✔ downloaded':'not downloaded'}catch(x){}}
+async function delModel(){const id=S.cfg.wmodel;if(!confirm('Delete downloaded model '+id+' from this browser?'))return;
+  try{if(!WL)WL=await import('https://esm.run/@mlc-ai/web-llm');if(eng){await eng.unload();eng=null;engId=null}await WL.deleteModelAllInfoInCache(id);toast('🗑 Deleted '+esc(id))}
+  catch(er){toast('❌ '+esc(er.message))}refreshWst()}
+let pt;function persist(){S.canvas=[...cvs.querySelectorAll('.it:not(.load)')].map(i=>({n:i.dataset.n,x:i.offsetLeft,y:i.offsetTop}));save()}
+
+/* ---------- hint, surprise, arrange, book ---------- */
+const flash=(...ns)=>document.querySelectorAll('#list .chip').forEach(c=>{if(ns.includes(c.dataset.n)){c.classList.remove('flash');void c.offsetWidth;c.classList.add('flash')}});
+function untried(){const ns=S.order,c=[];for(let i=0;i<ns.length;i++)for(let j=i;j<ns.length;j++)if(!S.recipes[keyOf(ns[i],ns[j])])c.push([ns[i],ns[j]]);return c}
+$('#hint').onclick=()=>{const c=untried();if(!c.length)return toast('You have tried every pair!');const[a,b]=c[Math.random()*c.length|0];toast(`💡 Never tried: <b>${esc(a)}</b> + <b>${esc(b)}</b>`);flash(a,b)};
+$('#sur').onclick=()=>{initAudio();const c=untried();if(!c.length)return toast('You have tried every pair!');const[a,b]=c[Math.random()*c.length|0],r=cvs.getBoundingClientRect(),rx=()=>r.width*(.2+Math.random()*.6),ry=()=>r.height*(.2+Math.random()*.6),x=rx(),y=ry();const p=spawn(a,x-50,y),q=spawn(b,x+50,y);setTimeout(()=>combine(p,q),350)};
+$('#und').onclick=undo;
+$('#arr').onclick=()=>{const its=[...cvs.querySelectorAll('.it:not(.load)')].sort((a,b)=>a.dataset.n.localeCompare(b.dataset.n));let x=20,y=20,rh=0;const W=cvs.clientWidth;its.forEach(i=>{if(x+i.offsetWidth>W-20){x=20;y+=rh+14;rh=0}i.style.left=x+'px';i.style.top=y+'px';x+=i.offsetWidth+12;rh=Math.max(rh,i.offsetHeight)});persist()};
+let tabNow='rec';
+const ago=t=>{const s=(Date.now()-t)/1000|0;return s<60?s+'s':s<3600?(s/60|0)+'m':s<86400?(s/3600|0)+'h':(s/86400|0)+'d'};
+function book(){
+  const q=$('#bq').value.toLowerCase(),o=$('#blist'),r=tabNow=='rec';$('#bq').style.display=r?'':'none';$('#copyl').style.display=r?'':'none';
+  if(r){const by={};Object.entries(S.recipes).forEach(([k,v])=>(by[v]=by[v]||[]).push(k.replace('+',' + ')));
+    o.innerHTML=[...S.order].sort().filter(n=>n.toLowerCase().includes(q)).map(n=>`<div class="rec"><b>${S.found[n]} ${esc(n)}</b>${S.orig.includes(n)?' <span style="color:var(--ac)">★</span>':''}<br><span>${BASE[n]?'Base element':(by[n]||['?']).map(esc).join(' &nbsp;·&nbsp; ')}</span></div>`).join('')||'<span style="color:var(--m)">Nothing yet.</span>'}
+  else if(tabNow=='his')o.innerHTML=S.hist.slice(-100).reverse().map(h=>`<div class="rec">${esc(h.k.replace('+',' + '))} → <b>${S.found[h.n]||''} ${esc(h.n)}</b> <span>· ${ago(h.t)} ago</span></div>`).join('')||'<span style="color:var(--m)">No combinations yet.</span>';
+  else if(tabNow=='tro')o.innerHTML=ACH.map(([ic,n,d])=>{const u=S.ach.includes(n);return`<div class="rec" style="opacity:${u?1:.45}">${u?ic:'🔒'} <b>${n}</b><br><span>${d}</span></div>`}).join('');
+  else{const st=S.stats,rows=[['Combinations',st.combos||0],['Recipes known',Object.keys(S.recipes).length],['Elements',S.order.length],['Deepest chain',MD()],['Horde calls',st.ai||0],['On-device calls',st.local||0],['AI failures',st.fail||0],['Avg Horde wait',st.ai?(st.wait/st.ai/1000).toFixed(1)+'s':'–'],['Avg on-device wait',st.local?(st.localwait/st.local/1000).toFixed(1)+'s':'–'],['Undos',st.undo||0],['Favourites',S.fav.length],['Trophies',S.ach.length+'/'+ACH.length]];o.innerHTML=rows.map(([a,b])=>`<div class="rec">${a}<b style="float:right">${b}</b></div>`).join('')}
+}
+$('#book').onclick=()=>{book();$('#m_book').classList.add('on')};$('#bq').oninput=book;
+$('#tabs').onclick=e=>{const t=e.target.dataset.tab;if(!t)return;tabNow=t;document.querySelectorAll('#tabs [data-tab]').forEach(b=>b.classList.toggle('pri',b.dataset.tab==t));book()};
+$('#copyl').onclick=()=>{navigator.clipboard.writeText(Object.entries(S.recipes).map(([k,v])=>k.replace('+',' + ')+' = '+S.found[v]+' '+v).join('\n'));toast('Copied '+Object.keys(S.recipes).length+' recipes')};
+$('#list').addEventListener('contextmenu',e=>{const c=e.target.closest('.chip');if(!c)return;e.preventDefault();if(lastPT!='mouse')return;const n=c.dataset.n,i=S.fav.indexOf(n);i<0?S.fav.push(n):S.fav.splice(i,1);save();sideRender();check()});
+document.addEventListener('keydown',e=>{if(e.target.tagName=='INPUT')return;if((e.ctrlKey||e.metaKey)&&e.key=='z'){e.preventDefault();undo()}else if(e.key=='/'){e.preventDefault();$('#q').focus()}else if(e.key=='h')$('#hint').click();else if(e.key=='s')$('#sur').click()});
+
+/* ---------- settings ---------- */
+function cfg(){
+  const c=S.cfg;
+  $('#cfgc').innerHTML=`<h2>Settings</h2>
+  <div class="f"><span>AI Horde API key</span><input type="password" data-k="key" value="${esc(c.key)}"></div>
+  <div class="f"><span>Models (comma separated)</span><input type="text" data-k="models" value="${esc(c.models)}" placeholder="any"></div>
+  <div class="f"><span>Creativity ${c.temp}</span><input type="range" data-k="temp" min="0.2" max="1.4" step="0.05" value="${c.temp}"></div>
+  <div class="f"><span>Sound</span><input type="checkbox" data-k="sound" ${c.sound?'checked':''}></div>
+  <div class="f"><span>Volume</span><input type="range" data-k="vol" min="0" max="2" step="0.1" value="${c.vol}"></div>
+  <div class="f"><span>Animations</span><input type="checkbox" data-k="motion" ${c.motion?'checked':''}></div>
+  <div class="f"><span>AI retries per combo</span><input type="range" data-k="retries" min="1" max="6" step="1" value="${c.retries}"></div>
+  <div class="f"><span>Element style</span><select data-k="style">${Object.keys(STY).map(o=>`<option ${o==c.style?'selected':''}>${o}</option>`).join('')}</select></div>
+  <div class="f"><span>Theme</span><select data-k="theme"><option ${c.theme=='night'?'selected':''}>night</option><option ${c.theme=='dawn'?'selected':''}>dawn</option></select></div>
+  <div class="f"><span>On-device AI (WebLLM)</span><input type="checkbox" data-k="ondev" ${c.ondev?'checked':''}></div>
+  <div class="f"><span>On-device model</span><select data-k="wmodel">${[...new Set([c.wmodel,...allModels()])].map(o=>`<option ${o==c.wmodel?'selected':''}>${o}</option>`).join('')}</select></div>
+  <div class="f"><span><button id="wload">Download / load</button> <button id="wdel">Delete model</button></span><span id="wst" style="color:var(--m);font-size:.8em"></span></div>
+  <div class="f"><span style="color:var(--m);font-size:.78em">Needs WebGPU. Downloaded once, then cached. When on-device is on, nothing is sent to AI Horde.</span></div>
+  <div class="f" style="margin-top:10px"><button id="tst">Test AI</button><button id="ex">Export save</button><button id="im">Import</button><button id="rs" style="color:#e55">Reset progress</button><button class="pri" id="cl">Done</button></div>
+  <p style="color:var(--m);font-size:.8em;margin:10px 0 0">Known recipes resolve instantly. New combinations are invented by AI Horde (anonymous key works but queues) and remembered forever, so every recipe stays consistent.</p>`;
+}
+$('#cfg').onclick=()=>{cfg();$('#m_cfg').classList.add('on');refreshWst()};
+$('#cfgc').oninput=e=>{const k=e.target.dataset.k;if(!k)return;const t=e.target;S.cfg[k]=t.type=='checkbox'?t.checked:t.type=='range'?+t.value:t.value;if(k=='theme')document.documentElement.dataset.theme=S.cfg.theme;if(k=='motion')document.body.classList.toggle('calm',!S.cfg.motion);if(k=='ondev'&&S.cfg.ondev&&!navigator.gpu)toast('⚠ WebGPU not available here — use a recent Chrome or Edge');if(k=='temp')t.previousElementSibling.textContent='Creativity '+t.value;save();badge();if(k=='wmodel')refreshWst()};
+$('#cfgc').onclick=e=>{
+  if(e.target.id=='cl')$('#m_cfg').classList.remove('on');
+  if(e.target.id=='wload'){toast('Loading on-device model…');getEngine().then(()=>{toast('✅ On-device model ready');refreshWst()},er=>toast('❌ '+esc(er.message)))}
+  if(e.target.id=='wdel')delModel();
+  if(e.target.id=='tst'){toast('Testing AI Horde…');askAI('Water','Fire').then(r=>toast(r?`✅ ${S.cfg.ondev?'On-device':'AI Horde'} works — Water + Fire = ${r.e} ${esc(r.n)}`:'⚠ Reached the AI but got an unusable reply'),er=>toast('❌ '+esc(er.message)))}
+  if(e.target.id=='ex'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='alchemix-save.json';a.click()}
+  if(e.target.id=='im')$('#file').click();
+  if(e.target.id=='rs'&&confirm('Erase all discoveries?')){const c=S.cfg;S=D();S.cfg=c;save();$('#clear').click();sideRender();$('#m_cfg').classList.remove('on')}};
+$('#file').onchange=async e=>{try{const x=JSON.parse(await e.target.files[0].text());if(!x.found)throw 0;S={...D(),...x};S.cfg={...D().cfg,...x.cfg};save();document.documentElement.dataset.theme=S.cfg.theme;sideRender();toast('Save imported')}catch(er){toast('Import failed')}};
+document.querySelectorAll('.modal').forEach(m=>m.onclick=e=>{if(e.target==m)m.classList.remove('on')});
+document.addEventListener('keydown',e=>{if(e.key=='Escape')document.querySelectorAll('.modal').forEach(m=>m.classList.remove('on'))});
+document.documentElement.dataset.theme=S.cfg.theme;document.body.classList.toggle('calm',!S.cfg.motion);sideRender();
+S.canvas.forEach(o=>{if(!S.found[o.n])return;const d=document.createElement('div');d.className='it';d.dataset.n=o.n;d.style.setProperty('--h',((S.depth[o.n]||0)*37)%360);d.innerHTML=`<b>${S.found[o.n]}</b>${esc(o.n)}`;d.style.left=o.x+'px';d.style.top=o.y+'px';cvs.append(d)});
+new MutationObserver(()=>{clearTimeout(pt);pt=setTimeout(persist,300)}).observe(cvs,{childList:true});empty();badge();
+</script>
+</body>
+</html>
