@@ -49,13 +49,16 @@ h1{margin:0;font:600 1.55rem var(--serif);letter-spacing:.06em;background:linear
 .chip,.it{border-left:3px solid hsl(var(--h,40) 70% 60%)}.chip.fav::before{content:"♥";color:#ff6b8b;font-size:.75em}
 body.calm *{animation:none!important;transition:none!important}
 #bk{font-size:.75em;padding:3px 10px;border-radius:999px;border:1px solid var(--ln);background:var(--chip);white-space:nowrap}
+.it .rd{width:0;opacity:0;overflow:hidden;transition:.15s;cursor:pointer;color:var(--ac);font-weight:700}.it:hover .rd{width:auto;opacity:1;margin-left:2px}
+.it.busy{animation:pl .8s infinite}@keyframes pl{50%{opacity:.35}}
+.rec[data-el]{cursor:pointer}.rec[data-el]:hover{background:var(--chip)}.dt{margin-top:6px;padding:8px 12px;background:var(--chip);border-radius:10px;font-size:.95em;cursor:default}.dt p{margin:.35em 0}
 </style>
 </head>
 <body>
 <div id="main">
   <header>
     <h1>ALCHEMIX</h1><span id="stats"></span><span id="bk"></span>
-    <button id="hint">💡 Hint</button><button id="sur">🎲 Surprise</button><button id="und">↩ Undo</button><button id="arr">▦ Arrange</button><button id="book">📖 Recipes</button><button id="clear">🧹 Clear</button><button id="cfg">⚙</button>
+    <button id="hint">💡 Hint</button><button id="sur">🎲 Surprise</button><button id="und">↩ Undo</button><button id="red" title="Re-roll the last combination (R)">🔁 Redo</button><button id="arr">▦ Arrange</button><button id="book">📖 Recipes</button><button id="clear">🧹 Clear</button><button id="cfg">⚙</button>
   </header>
   <div id="cvs"><div id="empty">Drag elements here.<br>Drop one onto another to discover something new.</div><div id="st"></div></div>
 </div>
@@ -71,7 +74,7 @@ body.calm *{animation:none!important;transition:none!important}
 const $=s=>document.querySelector(s),API='https://aihorde.net/api/v2',cvs=$('#cvs'),side=$('#side');
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const BASE={Water:'💧',Fire:'🔥',Earth:'🌍',Wind:'🌬️'};
-const D=()=>({found:{...BASE},order:Object.keys(BASE),recipes:{},orig:[],depth:{},fav:[],hist:[],ach:[],daily:{d:'',n:0},stats:{},canvas:[],cfg:{ondev:false,wmodel:'Qwen2.5-0.5B-Instruct-q4f16_1-MLC',style:'classic',vol:1,retries:3,motion:true,ai:true,key:'0000000000',models:'',temp:.7,sound:true,theme:'night',sort:'recent'}});
+const D=()=>({found:{...BASE},order:Object.keys(BASE),recipes:{},orig:[],info:{},alt:{},depth:{},fav:[],hist:[],ach:[],daily:{d:'',n:0},stats:{},canvas:[],cfg:{ondev:false,wmodel:'Qwen2.5-0.5B-Instruct-q4f16_1-MLC',style:'classic',vol:1,retries:3,motion:true,ai:true,key:'0000000000',models:'',temp:.7,sound:true,theme:'night',sort:'recent'}});
 let S;try{S=JSON.parse(localStorage.alchemy1);S={...D(),...S};S.cfg={...D().cfg,...S.cfg};if(!S.found)throw 0}catch(e){S=D()}
 const save=()=>{try{localStorage.alchemy1=JSON.stringify(S)}catch(e){}};
 const keyOf=(a,b)=>[a,b].sort().join('+');
@@ -113,6 +116,7 @@ function begin(d,e,o){drag=d;off=o;d.style.zIndex=50;d.classList.add('drag');fol
 document.addEventListener('pointerdown',e=>{
   if(e.button)return;lastPT=e.pointerType;initAudio();
   const c=e.target.closest('.chip'),t=e.target.closest('.it');
+  if(e.target.closest('.rd')){e.preventDefault();redo(t);return}
   if(c){e.preventDefault();const[x,y]=rel(e);start={x:e.clientX,y:e.clientY,chip:1};begin(spawn(c.dataset.n,x,y),e,{x:0,y:0})}
   else if(t&&!t.classList.contains('load')){e.preventDefault();const[cx,cy]=ctr(t);start={x:e.clientX,y:e.clientY};begin(t,e,{x:e.clientX-cx,y:e.clientY-cy})}});
 window.addEventListener('pointermove',e=>{if(!drag)return;follow(e);target();side.classList.toggle('del',inSide(e))});
@@ -157,7 +161,7 @@ async function combine(a,b){
     catch(e){ph.remove();spawn(na,ax-cr.left,ay-cr.top);spawn(nb,x,y);S.stats.fail=(S.stats.fail||0)+1;save();toast(`⚠ The AI couldn’t answer (${esc(e.message)}). Your elements are back — try again.`);return}
     finally{delete pending[key];npend--;setSt(npend?`${npend} combining…`:'')}}
   S.hist.push({k:key,n:name,t:Date.now()});if(S.hist.length>300)S.hist.shift();
-  ph.remove();const d=spawn(name,x,y);d.classList.add('pop');d.style.zIndex=++z;
+  ph.remove();const d=spawn(name,x,y);d.classList.add('pop');d.style.zIndex=++z;d.dataset.k=key;d.insertAdjacentHTML('beforeend','<span class="rd" title="Re-roll this combination">↻</span>');
   undoS.push({a:[na,ax-cr.left,ay-cr.top],b:[nb,x,y],d});if(undoS.length>20)undoS.shift();
   if(isNew){sparks(x,y);chime();toast(`✨ New discovery: ${S.found[name]} <b>${esc(name)}</b><small style="opacity:.6"> · ${srcNow}</small>${S.orig.includes(name)?' <span style="color:var(--ac)">★ deep find</span>':''}`);
     setTimeout(()=>{const c=[...document.querySelectorAll('#list .chip')].find(c=>c.dataset.n==name);c&&c.classList.add('flash')},50)}
@@ -165,35 +169,72 @@ async function combine(a,b){
 }
 function undo(){const u=undoS.pop();if(!u)return toast('Nothing to undo');u.d.remove();spawn(...u.a);spawn(...u.b);S.stats.undo=(S.stats.undo||0)+1;save()}
 function learn(key,r){
-  const ex=Object.keys(S.found).find(k=>k.toLowerCase()==r.n.toLowerCase()),n=ex||r.n,isNew=!S.found[n];S.recipes[key]=n;
+  const ex=Object.keys(S.found).find(k=>k.toLowerCase()==r.n.toLowerCase()),n=ex||r.n,isNew=!S.found[n];const pv=S.recipes[key];if(pv&&pv!=n)(S.alt[pv]=S.alt[pv]||[]).push(key);S.recipes[key]=n;
   if(isNew){const[p,q]=key.split('+'),dp=1+Math.max(S.depth[p]||0,S.depth[q]||0);S.found[n]=r.e;S.order.push(n);S.depth[n]=dp;if(dp>=4)S.orig.push(n);
     if(S.daily.d!=today())S.daily={d:today(),n:0};S.daily.n++}
   sideRender();return{n,isNew}}
-async function resolve(a,b){
+async function resolve(a,b,avoid=''){
   let err;for(let i=0;i<S.cfg.retries;i++){
-    try{setSt(i?`Retrying (${i+1}/${S.cfg.retries})…`:`Asking ${S.cfg.ondev?'the on-device model':'the Horde'}…`);const t0=Date.now(),r=await askAI(a,b,i);const kk=S.cfg.ondev?'local':'ai',wk=S.cfg.ondev?'localwait':'wait';S.stats[kk]=(S.stats[kk]||0)+1;S.stats[wk]=(S.stats[wk]||0)+Date.now()-t0;if(r){r.src=S.cfg.ondev?'on-device':'horde';return r}err=new Error('unusable reply')}
+    try{setSt(i?`Retrying (${i+1}/${S.cfg.retries})…`:`Asking ${S.cfg.ondev?'the on-device model':'the Horde'}…`);const t0=Date.now(),r=await askAI(a,b,i+(avoid?2:0),avoid);const kk=S.cfg.ondev?'local':'ai',wk=S.cfg.ondev?'localwait':'wait';S.stats[kk]=(S.stats[kk]||0)+1;S.stats[wk]=(S.stats[wk]||0)+Date.now()-t0;if(r){r.src=S.cfg.ondev?'on-device':'horde';return r}err=new Error('unusable reply')}
     catch(e){err=e}}
   throw err}
 const STY={classic:'',silly:'Be playful and witty. ',scientific:'Prefer scientific and technological results. ',fantasy:'Prefer magical and mythical results. ',historical:'Prefer historical and cultural results. '};
-async function askAI(a,b,att=0){
+const AISYS='You are the engine of an alchemy crafting game. Answer with exactly one emoji, a space, then a 1-3 word name. No explanations.';
+async function askAI(a,b,att=0,avoid=''){
   const c=S.cfg,ex=Object.entries(S.recipes).slice(-6).map(([k,v])=>{const[x,y]=k.split('+');return`${x} + ${y} = ${S.found[v]} ${v}`});
-  const prompt='Alchemy game. Combine two things into one new, sensible thing. '+(STY[c.style]||'')+'Reply with one emoji and a short name (1-3 words).\n'+['Water + Fire = 💨 Steam','Earth + Water = 🌱 Plant','Fire + Earth = 🌋 Lava'].concat(ex).join('\n')+`\n${a} + ${b} =`;
-  if(c.ondev)return askLocal(prompt,att);
+  const prompt='Alchemy game. Combine two things into one new, sensible thing. '+(STY[c.style]||'')+(avoid?`Do not answer "${avoid}". `:'')+'Reply with one emoji and a short name (1-3 words).\n'+['Water + Fire = 💨 Steam','Earth + Water = 🌱 Plant','Fire + Earth = 🌋 Lava'].concat(ex).join('\n')+`\n${a} + ${b} =`;
+  return parse(await gen(prompt,{max:16,stop:['\n'],temp:Math.min(1.5,+c.temp+att*.1),sys:AISYS}));
+}
+/* one text-generation entry point: on-device (WebLLM) or AI Horde */
+async function gen(prompt,o){
+  const c=S.cfg;
+  if(c.ondev){const e=await getEngine();setSt('🖥 Thinking on-device…');
+    const r=await e.chat.completions.create({messages:[{role:'system',content:o.sys},{role:'user',content:prompt}],temperature:o.temp,max_tokens:o.max,top_p:.9});setSt('');return r.choices[0].message.content}
   const H={'Content-Type':'application/json',apikey:c.key||'0000000000'},HOSTS=['https://aihorde.net/api/v2','https://stablehorde.net/api/v2'];
-  const body={prompt,params:{n:1,max_context_length:1024,max_length:16,temperature:Math.min(1.5,+c.temp+att*.1),top_p:.9,rep_pen:1.1,stop_sequence:['\n']},trusted_workers:false,slow_workers:true};
+  const body={prompt,params:{n:1,max_context_length:1024,max_length:o.max,temperature:o.temp,top_p:.9,rep_pen:1.1,stop_sequence:o.stop},trusted_workers:false,slow_workers:true};
   const ms=c.models.split(',').map(x=>x.trim()).filter(Boolean);if(ms.length)body.models=ms;
-  let r,j,host;for(host of HOSTS){try{r=await fetch(host+'/generate/text/async',{method:'POST',headers:H,body:JSON.stringify(body)});j=await r.json();break}catch(e){r=null}}
-  if(!r)throw new Error('could not reach AI Horde — open the saved file directly in your browser (not a preview), disable ad-blockers, check your connection');
+  let r,j,host,le;for(host of HOSTS){try{r=await fetch(host+'/generate/text/async',{method:'POST',headers:H,body:JSON.stringify(body)});j=await r.json();break}catch(e){r=null;le=e}}
+  if(!r)throw new Error('could not reach AI Horde ('+(le&&le.message)+') — open the saved file directly in your browser, disable ad-blockers, or switch to on-device AI in Settings');
   if(!r.ok||!j.id)throw new Error(j.message||'HTTP '+r.status);
   let bad=0;const t0=Date.now();
   while(Date.now()-t0<90000){
     await sleep(1800);
     let q;try{q=await(await fetch(host+'/generate/text/status/'+j.id)).json()}catch(e){if(++bad>5)throw e;continue}
     if(q.faulted)throw new Error('worker faulted');
-    if(q.done&&q.generations&&q.generations[0])return parse(q.generations[0].text);
+    if(q.done&&q.generations&&q.generations[0])return q.generations[0].text;
     setSt(`Horde queue ${q.queue_position??'?'} · ~${q.wait_time??'?'}s`);
   }
   fetch(host+'/generate/text/status/'+j.id,{method:'DELETE'}).catch(()=>{});throw new Error('timed out');
+}
+/* element descriptions + why it was made */
+const BASED={Water:['Clear, flowing liquid that takes the shape of whatever holds it.','A base element: one of the four primal substances all other things are built from.'],Fire:['A hungry, glowing flame that gives heat and light and consumes what it touches.','A base element: one of the four primal substances all other things are built from.'],Earth:['Solid ground of soil and stone, steady and patient.','A base element: one of the four primal substances all other things are built from.'],Wind:['Moving air that carries scents, seeds and storms.','A base element: one of the four primal substances all other things are built from.']};
+async function info(n,force){
+  if(BASED[n])return{desc:BASED[n][0],why:BASED[n][1]};
+  if(S.info[n]&&!force)return S.info[n];
+  const k=Object.keys(S.recipes).find(k=>S.recipes[k]==n)||(S.alt[n]||[])[0];if(!k)throw new Error('no recipe recorded');const[a,b]=k.split('+');
+  const prompt=`Alchemy game encyclopedia. For each element write a one-sentence description, then one sentence explaining why combining the two ingredients makes it.\nElement: Steam (💨) made from Water + Fire\nDESCRIPTION: Hot water vapour that rises and condenses into clouds.\nWHY: Fire's heat boils Water, turning it into rising gas.\nElement: ${n} (${S.found[n]}) made from ${a} + ${b}\nDESCRIPTION:`;
+  const t=await gen(prompt,{max:110,stop:['Element:'],temp:.6,sys:'You write short, vivid encyclopedia entries for an alchemy game. Use exactly the format "DESCRIPTION: <one sentence> WHY: <one sentence>".'});
+  const m=t.replace(/^\s*DESCRIPTION:\s*/i,'').split(/\s*WHY:\s*/i),cut=x=>(x||'').trim().split('\n')[0].slice(0,260);
+  const desc=cut(m[0]),why=cut(m[1]);if(!desc||!why)throw new Error('unusable reply');
+  S.info[n]={desc,why,r:k};save();return S.info[n]}
+const dtEl=n=>{const r=[...document.querySelectorAll('#blist .rec')].find(r=>r.dataset.el==n);return r&&r.querySelector('.dt')};
+const dtHtml=n=>{const i=BASED[n]?{desc:BASED[n][0],why:BASED[n][1]}:S.info[n];if(!i)return'<i style="color:var(--m)">Consulting the oracle…</i>';
+  return`<p>${esc(i.desc)}</p><p><b>Why it exists:</b> ${esc(i.why)}</p>${BASED[n]?'':'<button data-rw="1">↻ Rewrite</button>'}`};
+function load(n,force){const d=dtEl(n);if(d)d.innerHTML='<i style="color:var(--m)">Consulting the oracle…</i>';
+  info(n,force).then(()=>{const d=dtEl(n);if(d&&openEl==n)d.innerHTML=dtHtml(n)},er=>{const d=dtEl(n);if(d)d.innerHTML='<span style="color:#e55">Couldn’t get an answer ('+esc(er.message)+').</span> <button data-rw="1">Try again</button>'})}
+/* re-roll a combination */
+async function redo(d){
+  if(!d||!d.dataset.k||d.classList.contains('busy'))return;
+  const key=d.dataset.k,[a,b]=key.split('+'),old=d.dataset.n;d.classList.add('busy');npend++;
+  try{const res=await resolve(a,b,old),L=learn(key,res);
+    d.dataset.n=L.n;d.style.setProperty('--h',((S.depth[L.n]||0)*37)%360);
+    d.innerHTML=`<b>${S.found[L.n]}</b>${esc(L.n)}<span class="rd" title="Re-roll this combination">↻</span>`;d.classList.add('pop');setTimeout(()=>d.classList.remove('pop'),500);
+    S.hist.push({k:key,n:L.n,t:Date.now()});S.stats.redo=(S.stats.redo||0)+1;
+    if(L.isNew){const r=d.getBoundingClientRect(),cr=cvs.getBoundingClientRect();sparks(r.left-cr.left+r.width/2,r.top-cr.top+r.height/2);chime();toast(`🔁 New discovery: ${S.found[L.n]} <b>${esc(L.n)}</b>`)}
+    else toast(L.n==old?'🔁 The AI gave the same answer':`🔁 Now ${S.found[L.n]} <b>${esc(L.n)}</b>`);
+    save();check();persist()}
+  catch(e){toast('⚠ Re-roll failed ('+esc(e.message)+')')}
+  finally{d.classList.remove('busy');npend--;setSt(npend?`${npend} combining…`:'')}
 }
 /* ---------- on-device AI (WebLLM) ---------- */
 const WM=['Qwen2.5-0.5B-Instruct-q4f16_1-MLC','SmolLM2-360M-Instruct-q4f16_1-MLC','Llama-3.2-1B-Instruct-q4f16_1-MLC','Qwen2.5-1.5B-Instruct-q4f16_1-MLC','Llama-3.2-3B-Instruct-q4f16_1-MLC','Phi-3.5-mini-instruct-q4f16_1-MLC'];
@@ -206,10 +247,6 @@ async function getEngine(){
   const cb=p=>setSt('On-device model: '+Math.round((p.progress||0)*100)+'% — '+(p.text||'').slice(0,60));
   if(!eng)eng=await WL.CreateMLCEngine(id,{initProgressCallback:cb});else{eng.setInitProgressCallback&&eng.setInitProgressCallback(cb);await eng.reload(id)}
   engId=id;setSt('');return eng}
-async function askLocal(prompt,att){
-  const e=await getEngine();setSt('🖥 Thinking on-device…');
-  const r=await e.chat.completions.create({messages:[{role:'system',content:'You are the engine of an alchemy crafting game. Answer with exactly one emoji, a space, then a 1-3 word name. No explanations.'},{role:'user',content:prompt}],temperature:Math.min(1.5,+S.cfg.temp+att*.1),max_tokens:16,top_p:.9});
-  setSt('');return parse(r.choices[0].message.content)}
 const badge=()=>$('#bk').textContent=S.cfg.ondev?'🖥 on-device · '+S.cfg.wmodel.split('-q4')[0]:'☁ AI Horde';
 let srcNow='';
 async function refreshWst(){const e=$('#wst');if(!e)return;if(!WL){e.textContent=S.cfg.ondev?'(load once to check)':'';return}
@@ -226,21 +263,26 @@ $('#hint').onclick=()=>{const c=untried();if(!c.length)return toast('You have tr
 $('#sur').onclick=()=>{initAudio();const c=untried();if(!c.length)return toast('You have tried every pair!');const[a,b]=c[Math.random()*c.length|0],r=cvs.getBoundingClientRect(),rx=()=>r.width*(.2+Math.random()*.6),ry=()=>r.height*(.2+Math.random()*.6),x=rx(),y=ry();const p=spawn(a,x-50,y),q=spawn(b,x+50,y);setTimeout(()=>combine(p,q),350)};
 $('#und').onclick=undo;
 $('#arr').onclick=()=>{const its=[...cvs.querySelectorAll('.it:not(.load)')].sort((a,b)=>a.dataset.n.localeCompare(b.dataset.n));let x=20,y=20,rh=0;const W=cvs.clientWidth;its.forEach(i=>{if(x+i.offsetWidth>W-20){x=20;y+=rh+14;rh=0}i.style.left=x+'px';i.style.top=y+'px';x+=i.offsetWidth+12;rh=Math.max(rh,i.offsetHeight)});persist()};
-let tabNow='rec';
+let tabNow='rec',openEl=null;
 const ago=t=>{const s=(Date.now()-t)/1000|0;return s<60?s+'s':s<3600?(s/60|0)+'m':s<86400?(s/3600|0)+'h':(s/86400|0)+'d'};
 function book(){
   const q=$('#bq').value.toLowerCase(),o=$('#blist'),r=tabNow=='rec';$('#bq').style.display=r?'':'none';$('#copyl').style.display=r?'':'none';
-  if(r){const by={};Object.entries(S.recipes).forEach(([k,v])=>(by[v]=by[v]||[]).push(k.replace('+',' + ')));
-    o.innerHTML=[...S.order].sort().filter(n=>n.toLowerCase().includes(q)).map(n=>`<div class="rec"><b>${S.found[n]} ${esc(n)}</b>${S.orig.includes(n)?' <span style="color:var(--ac)">★</span>':''}<br><span>${BASE[n]?'Base element':(by[n]||['?']).map(esc).join(' &nbsp;·&nbsp; ')}</span></div>`).join('')||'<span style="color:var(--m)">Nothing yet.</span>'}
+  if(r){const by={};Object.entries(S.recipes).forEach(([k,v])=>(by[v]=by[v]||[]).push(k.replace('+',' + ')));Object.entries(S.alt).forEach(([v,ks])=>ks.forEach(k=>(by[v]=by[v]||[]).push(k.replace('+',' + ')+' (earlier roll)')));
+    o.innerHTML=[...S.order].sort().filter(n=>n.toLowerCase().includes(q)).map(n=>`<div class="rec" data-el="${esc(n)}"><b>${S.found[n]} ${esc(n)}</b>${S.orig.includes(n)?' <span style="color:var(--ac)">★</span>':''}<br><span>${BASE[n]?'Base element':(by[n]||['?']).map(esc).join(' &nbsp;·&nbsp; ')}</span>${openEl==n?'<div class="dt">'+dtHtml(n)+'</div>':''}</div>`).join('')||'<span style="color:var(--m)">Nothing yet.</span>'}
   else if(tabNow=='his')o.innerHTML=S.hist.slice(-100).reverse().map(h=>`<div class="rec">${esc(h.k.replace('+',' + '))} → <b>${S.found[h.n]||''} ${esc(h.n)}</b> <span>· ${ago(h.t)} ago</span></div>`).join('')||'<span style="color:var(--m)">No combinations yet.</span>';
   else if(tabNow=='tro')o.innerHTML=ACH.map(([ic,n,d])=>{const u=S.ach.includes(n);return`<div class="rec" style="opacity:${u?1:.45}">${u?ic:'🔒'} <b>${n}</b><br><span>${d}</span></div>`}).join('');
-  else{const st=S.stats,rows=[['Combinations',st.combos||0],['Recipes known',Object.keys(S.recipes).length],['Elements',S.order.length],['Deepest chain',MD()],['Horde calls',st.ai||0],['On-device calls',st.local||0],['AI failures',st.fail||0],['Avg Horde wait',st.ai?(st.wait/st.ai/1000).toFixed(1)+'s':'–'],['Avg on-device wait',st.local?(st.localwait/st.local/1000).toFixed(1)+'s':'–'],['Undos',st.undo||0],['Favourites',S.fav.length],['Trophies',S.ach.length+'/'+ACH.length]];o.innerHTML=rows.map(([a,b])=>`<div class="rec">${a}<b style="float:right">${b}</b></div>`).join('')}
+  else{const st=S.stats,rows=[['Combinations',st.combos||0],['Recipes known',Object.keys(S.recipes).length],['Elements',S.order.length],['Deepest chain',MD()],['Horde calls',st.ai||0],['On-device calls',st.local||0],['AI failures',st.fail||0],['Avg Horde wait',st.ai?(st.wait/st.ai/1000).toFixed(1)+'s':'–'],['Avg on-device wait',st.local?(st.localwait/st.local/1000).toFixed(1)+'s':'–'],['Undos',st.undo||0],['Re-rolls',st.redo||0],['Favourites',S.fav.length],['Trophies',S.ach.length+'/'+ACH.length]];o.innerHTML=rows.map(([a,b])=>`<div class="rec">${a}<b style="float:right">${b}</b></div>`).join('')}
 }
 $('#book').onclick=()=>{book();$('#m_book').classList.add('on')};$('#bq').oninput=book;
+$('#blist').onclick=e=>{const row=e.target.closest('[data-el]');if(!row)return;const n=row.dataset.el;
+  if(e.target.closest('[data-rw]')){load(n,true);return}
+  if(e.target.closest('.dt'))return;
+  openEl=openEl==n?null:n;book();if(openEl&&!BASED[n]&&!S.info[n])load(n)};
+$('#red').onclick=()=>{const u=[...undoS].reverse().find(u=>u.d.isConnected&&u.d.dataset.k);u?redo(u.d):toast('Nothing to re-roll yet — combine something first')};
 $('#tabs').onclick=e=>{const t=e.target.dataset.tab;if(!t)return;tabNow=t;document.querySelectorAll('#tabs [data-tab]').forEach(b=>b.classList.toggle('pri',b.dataset.tab==t));book()};
 $('#copyl').onclick=()=>{navigator.clipboard.writeText(Object.entries(S.recipes).map(([k,v])=>k.replace('+',' + ')+' = '+S.found[v]+' '+v).join('\n'));toast('Copied '+Object.keys(S.recipes).length+' recipes')};
 $('#list').addEventListener('contextmenu',e=>{const c=e.target.closest('.chip');if(!c)return;e.preventDefault();if(lastPT!='mouse')return;const n=c.dataset.n,i=S.fav.indexOf(n);i<0?S.fav.push(n):S.fav.splice(i,1);save();sideRender();check()});
-document.addEventListener('keydown',e=>{if(e.target.tagName=='INPUT')return;if((e.ctrlKey||e.metaKey)&&e.key=='z'){e.preventDefault();undo()}else if(e.key=='/'){e.preventDefault();$('#q').focus()}else if(e.key=='h')$('#hint').click();else if(e.key=='s')$('#sur').click()});
+document.addEventListener('keydown',e=>{if(e.target.tagName=='INPUT')return;if((e.ctrlKey||e.metaKey)&&e.key=='z'){e.preventDefault();undo()}else if(e.key=='/'){e.preventDefault();$('#q').focus()}else if(e.key=='h')$('#hint').click();else if(e.key=='s')$('#sur').click();else if(e.key=='r')$('#red').click()});
 
 /* ---------- settings ---------- */
 function cfg(){
