@@ -74,8 +74,9 @@ body.calm *{animation:none!important;transition:none!important}
 const $=s=>document.querySelector(s),API='https://aihorde.net/api/v2',cvs=$('#cvs'),side=$('#side');
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const BASE={Water:'💧',Fire:'🔥',Earth:'🌍',Wind:'🌬️'};
-const D=()=>({found:{...BASE},order:Object.keys(BASE),recipes:{},orig:[],info:{},alt:{},depth:{},fav:[],hist:[],ach:[],daily:{d:'',n:0},stats:{},canvas:[],cfg:{ondev:false,wmodel:'Qwen2.5-0.5B-Instruct-q4f16_1-MLC',style:'classic',vol:1,retries:3,motion:true,ai:true,key:'0000000000',models:'',temp:.7,sound:true,theme:'night',sort:'recent'}});
+const D=()=>({found:{...BASE},order:Object.keys(BASE),recipes:{},orig:[],info:{},alt:{},depth:{},fav:[],hist:[],ach:[],daily:{d:'',n:0},stats:{},canvas:[],cfg:{backend:'horde',orkey:'',ormodel:'openai/gpt-4o-mini',wmodel:'Qwen2.5-0.5B-Instruct-q4f16_1-MLC',style:'classic',vol:1,retries:3,motion:true,ai:true,key:'0000000000',models:'',temp:.7,sound:true,theme:'night',sort:'recent'}});
 let S;try{S=JSON.parse(localStorage.alchemy1);S={...D(),...S};S.cfg={...D().cfg,...S.cfg};if(!S.found)throw 0}catch(e){S=D()}
+if(S.cfg.ondev)S.cfg.backend='ondev';delete S.cfg.ondev;
 const save=()=>{try{localStorage.alchemy1=JSON.stringify(S)}catch(e){}};
 const keyOf=(a,b)=>[a,b].sort().join('+');
 const setSt=t=>$('#st').textContent=t;
@@ -175,7 +176,7 @@ function learn(key,r){
   sideRender();return{n,isNew}}
 async function resolve(a,b,avoid=''){
   let err;for(let i=0;i<S.cfg.retries;i++){
-    try{setSt(i?`Retrying (${i+1}/${S.cfg.retries})…`:`Asking ${S.cfg.ondev?'the on-device model':'the Horde'}…`);const t0=Date.now(),r=await askAI(a,b,i+(avoid?2:0),avoid);const kk=S.cfg.ondev?'local':'ai',wk=S.cfg.ondev?'localwait':'wait';S.stats[kk]=(S.stats[kk]||0)+1;S.stats[wk]=(S.stats[wk]||0)+Date.now()-t0;if(r){r.src=S.cfg.ondev?'on-device':'horde';return r}err=new Error('unusable reply')}
+    try{setSt(i?`Retrying (${i+1}/${S.cfg.retries})…`:`Asking ${({ondev:'the on-device model',openrouter:'OpenRouter',horde:'the Horde'})[S.cfg.backend]}…`);const t0=Date.now(),r=await askAI(a,b,i+(avoid?2:0),avoid);const B=S.cfg.backend,kk=B=='ondev'?'local':B=='openrouter'?'or':'ai',wk=B=='ondev'?'localwait':B=='openrouter'?'orwait':'wait';S.stats[kk]=(S.stats[kk]||0)+1;S.stats[wk]=(S.stats[wk]||0)+Date.now()-t0;if(r){r.src={ondev:'on-device',openrouter:'openrouter',horde:'horde'}[B];return r}err=new Error('unusable reply')}
     catch(e){err=e}}
   throw err}
 const STY={classic:'',silly:'Be playful and witty. ',scientific:'Prefer scientific and technological results. ',fantasy:'Prefer magical and mythical results. ',historical:'Prefer historical and cultural results. '};
@@ -188,7 +189,14 @@ async function askAI(a,b,att=0,avoid=''){
 /* one text-generation entry point: on-device (WebLLM) or AI Horde */
 async function gen(prompt,o){
   const c=S.cfg;
-  if(c.ondev){const e=await getEngine();setSt('🖥 Thinking on-device…');
+  if(c.backend=='openrouter'){
+    if(!c.orkey)throw new Error('add your OpenRouter API key in Settings');
+    let r;try{r=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+c.orkey.trim()},body:JSON.stringify({model:c.ormodel,messages:[{role:'system',content:o.sys},{role:'user',content:prompt}],temperature:o.temp,max_tokens:o.max,top_p:.9})})}
+    catch(e){throw new Error('could not reach OpenRouter ('+e.message+')')}
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error((j.error&&j.error.message)||'OpenRouter HTTP '+r.status);
+    const m=j.choices&&j.choices[0]&&j.choices[0].message;return(m&&m.content)||''}
+  if(c.backend=='ondev'){const e=await getEngine();setSt('🖥 Thinking on-device…');
     const r=await e.chat.completions.create({messages:[{role:'system',content:o.sys},{role:'user',content:prompt}],temperature:o.temp,max_tokens:o.max,top_p:.9});setSt('');return r.choices[0].message.content}
   const H={'Content-Type':'application/json',apikey:c.key||'0000000000'},HOSTS=['https://aihorde.net/api/v2','https://stablehorde.net/api/v2'];
   const body={prompt,params:{n:1,max_context_length:1024,max_length:o.max,temperature:o.temp,top_p:.9,rep_pen:1.1,stop_sequence:o.stop},trusted_workers:false,slow_workers:true};
@@ -237,6 +245,7 @@ async function redo(d){
   finally{d.classList.remove('busy');npend--;setSt(npend?`${npend} combining…`:'')}
 }
 /* ---------- on-device AI (WebLLM) ---------- */
+let ORM=['openai/gpt-4o-mini','anthropic/claude-3.5-haiku','google/gemini-2.0-flash-001','meta-llama/llama-3.3-70b-instruct:free','mistralai/mistral-7b-instruct:free'];
 const WM=['Qwen2.5-0.5B-Instruct-q4f16_1-MLC','SmolLM2-360M-Instruct-q4f16_1-MLC','Llama-3.2-1B-Instruct-q4f16_1-MLC','Qwen2.5-1.5B-Instruct-q4f16_1-MLC','Llama-3.2-3B-Instruct-q4f16_1-MLC','Phi-3.5-mini-instruct-q4f16_1-MLC'];
 let WL=null,eng=null,engId=null;
 const allModels=()=>WL?WL.prebuiltAppConfig.model_list.map(m=>m.model_id):WM;
@@ -247,9 +256,9 @@ async function getEngine(){
   const cb=p=>setSt('On-device model: '+Math.round((p.progress||0)*100)+'% — '+(p.text||'').slice(0,60));
   if(!eng)eng=await WL.CreateMLCEngine(id,{initProgressCallback:cb});else{eng.setInitProgressCallback&&eng.setInitProgressCallback(cb);await eng.reload(id)}
   engId=id;setSt('');return eng}
-const badge=()=>$('#bk').textContent=S.cfg.ondev?'🖥 on-device · '+S.cfg.wmodel.split('-q4')[0]:'☁ AI Horde';
+const badge=()=>$('#bk').textContent={ondev:'🖥 on-device · '+S.cfg.wmodel.split('-q4')[0],openrouter:'🔀 OpenRouter · '+S.cfg.ormodel,horde:'☁ AI Horde'}[S.cfg.backend];
 let srcNow='';
-async function refreshWst(){const e=$('#wst');if(!e)return;if(!WL){e.textContent=S.cfg.ondev?'(load once to check)':'';return}
+async function refreshWst(){const e=$('#wst');if(!e)return;if(!WL){e.textContent=S.cfg.backend=='ondev'?'(load once to check)':'';return}
   try{e.textContent=(await WL.hasModelInCache(S.cfg.wmodel))?'✔ downloaded':'not downloaded'}catch(x){}}
 async function delModel(){const id=S.cfg.wmodel;if(!confirm('Delete downloaded model '+id+' from this browser?'))return;
   try{if(!WL)WL=await import('https://esm.run/@mlc-ai/web-llm');if(eng){await eng.unload();eng=null;engId=null}await WL.deleteModelAllInfoInCache(id);toast('🗑 Deleted '+esc(id))}
@@ -271,7 +280,7 @@ function book(){
     o.innerHTML=[...S.order].sort().filter(n=>n.toLowerCase().includes(q)).map(n=>`<div class="rec" data-el="${esc(n)}"><b>${S.found[n]} ${esc(n)}</b>${S.orig.includes(n)?' <span style="color:var(--ac)">★</span>':''}<br><span>${BASE[n]?'Base element':(by[n]||['?']).map(esc).join(' &nbsp;·&nbsp; ')}</span>${openEl==n?'<div class="dt">'+dtHtml(n)+'</div>':''}</div>`).join('')||'<span style="color:var(--m)">Nothing yet.</span>'}
   else if(tabNow=='his')o.innerHTML=S.hist.slice(-100).reverse().map(h=>`<div class="rec">${esc(h.k.replace('+',' + '))} → <b>${S.found[h.n]||''} ${esc(h.n)}</b> <span>· ${ago(h.t)} ago</span></div>`).join('')||'<span style="color:var(--m)">No combinations yet.</span>';
   else if(tabNow=='tro')o.innerHTML=ACH.map(([ic,n,d])=>{const u=S.ach.includes(n);return`<div class="rec" style="opacity:${u?1:.45}">${u?ic:'🔒'} <b>${n}</b><br><span>${d}</span></div>`}).join('');
-  else{const st=S.stats,rows=[['Combinations',st.combos||0],['Recipes known',Object.keys(S.recipes).length],['Elements',S.order.length],['Deepest chain',MD()],['Horde calls',st.ai||0],['On-device calls',st.local||0],['AI failures',st.fail||0],['Avg Horde wait',st.ai?(st.wait/st.ai/1000).toFixed(1)+'s':'–'],['Avg on-device wait',st.local?(st.localwait/st.local/1000).toFixed(1)+'s':'–'],['Undos',st.undo||0],['Re-rolls',st.redo||0],['Favourites',S.fav.length],['Trophies',S.ach.length+'/'+ACH.length]];o.innerHTML=rows.map(([a,b])=>`<div class="rec">${a}<b style="float:right">${b}</b></div>`).join('')}
+  else{const st=S.stats,rows=[['Combinations',st.combos||0],['Recipes known',Object.keys(S.recipes).length],['Elements',S.order.length],['Deepest chain',MD()],['Horde calls',st.ai||0],['On-device calls',st.local||0],['OpenRouter calls',st.or||0],['AI failures',st.fail||0],['Avg Horde wait',st.ai?(st.wait/st.ai/1000).toFixed(1)+'s':'–'],['Avg on-device wait',st.local?(st.localwait/st.local/1000).toFixed(1)+'s':'–'],['Avg OpenRouter wait',st.or?(st.orwait/st.or/1000).toFixed(1)+'s':'–'],['Undos',st.undo||0],['Re-rolls',st.redo||0],['Favourites',S.fav.length],['Trophies',S.ach.length+'/'+ACH.length]];o.innerHTML=rows.map(([a,b])=>`<div class="rec">${a}<b style="float:right">${b}</b></div>`).join('')}
 }
 $('#book').onclick=()=>{book();$('#m_book').classList.add('on')};$('#bq').oninput=book;
 $('#blist').onclick=e=>{const row=e.target.closest('[data-el]');if(!row)return;const n=row.dataset.el;
@@ -286,31 +295,37 @@ document.addEventListener('keydown',e=>{if(e.target.tagName=='INPUT')return;if((
 
 /* ---------- settings ---------- */
 function cfg(){
-  const c=S.cfg;
+  const c=S.cfg,B=c.backend;
+  const HO=`<div class="f"><span>AI Horde API key</span><input type="password" data-k="key" value="${esc(c.key)}"></div>
+  <div class="f"><span>Models (comma separated)</span><input type="text" data-k="models" value="${esc(c.models)}" placeholder="any"></div>`;
+  const OR=`<div class="f"><span>OpenRouter API key</span><input type="password" data-k="orkey" value="${esc(c.orkey)}" placeholder="sk-or-…"></div>
+  <div class="f"><span>Model</span><input type="text" data-k="ormodel" list="orm" value="${esc(c.ormodel)}"><datalist id="orm">${ORM.map(m=>`<option value="${m}">`).join('')}</datalist></div>
+  <div class="f"><button id="orlist">Load live model list</button><span id="orst" style="color:var(--m);font-size:.8em"></span></div>
+  <div class="f"><span style="color:var(--m);font-size:.78em">Your key stays in this browser. Models ending in :free cost nothing. Avoid reasoning models: they spend the tiny reply budget thinking.</span></div>`;
+  const OD=`<div class="f"><span>On-device model</span><select data-k="wmodel">${[...new Set([c.wmodel,...allModels()])].map(o=>`<option ${o==c.wmodel?'selected':''}>${o}</option>`).join('')}</select></div>
+  <div class="f"><span><button id="wload">Download / load</button> <button id="wdel">Delete model</button></span><span id="wst" style="color:var(--m);font-size:.8em"></span></div>
+  <div class="f"><span style="color:var(--m);font-size:.78em">Needs WebGPU. Downloaded once, then cached. Nothing is sent online while this backend is active.</span></div>`;
   $('#cfgc').innerHTML=`<h2>Settings</h2>
-  <div class="f"><span>AI Horde API key</span><input type="password" data-k="key" value="${esc(c.key)}"></div>
-  <div class="f"><span>Models (comma separated)</span><input type="text" data-k="models" value="${esc(c.models)}" placeholder="any"></div>
+  <div class="f"><span>AI backend</span><select data-k="backend">${[['horde','AI Horde (online, free)'],['openrouter','OpenRouter (online, API key)'],['ondev','On-device (WebLLM)']].map(([v,l])=>`<option value="${v}" ${v==B?'selected':''}>${l}</option>`).join('')}</select></div>
+  ${B=='openrouter'?OR:B=='ondev'?OD:HO}
   <div class="f"><span>Creativity ${c.temp}</span><input type="range" data-k="temp" min="0.2" max="1.4" step="0.05" value="${c.temp}"></div>
+  <div class="f"><span>AI retries per combo</span><input type="range" data-k="retries" min="1" max="6" step="1" value="${c.retries}"></div>
+  <div class="f"><span>Element style</span><select data-k="style">${Object.keys(STY).map(o=>`<option ${o==c.style?'selected':''}>${o}</option>`).join('')}</select></div>
   <div class="f"><span>Sound</span><input type="checkbox" data-k="sound" ${c.sound?'checked':''}></div>
   <div class="f"><span>Volume</span><input type="range" data-k="vol" min="0" max="2" step="0.1" value="${c.vol}"></div>
   <div class="f"><span>Animations</span><input type="checkbox" data-k="motion" ${c.motion?'checked':''}></div>
-  <div class="f"><span>AI retries per combo</span><input type="range" data-k="retries" min="1" max="6" step="1" value="${c.retries}"></div>
-  <div class="f"><span>Element style</span><select data-k="style">${Object.keys(STY).map(o=>`<option ${o==c.style?'selected':''}>${o}</option>`).join('')}</select></div>
   <div class="f"><span>Theme</span><select data-k="theme"><option ${c.theme=='night'?'selected':''}>night</option><option ${c.theme=='dawn'?'selected':''}>dawn</option></select></div>
-  <div class="f"><span>On-device AI (WebLLM)</span><input type="checkbox" data-k="ondev" ${c.ondev?'checked':''}></div>
-  <div class="f"><span>On-device model</span><select data-k="wmodel">${[...new Set([c.wmodel,...allModels()])].map(o=>`<option ${o==c.wmodel?'selected':''}>${o}</option>`).join('')}</select></div>
-  <div class="f"><span><button id="wload">Download / load</button> <button id="wdel">Delete model</button></span><span id="wst" style="color:var(--m);font-size:.8em"></span></div>
-  <div class="f"><span style="color:var(--m);font-size:.78em">Needs WebGPU. Downloaded once, then cached. When on-device is on, nothing is sent to AI Horde.</span></div>
   <div class="f" style="margin-top:10px"><button id="tst">Test AI</button><button id="ex">Export save</button><button id="im">Import</button><button id="rs" style="color:#e55">Reset progress</button><button class="pri" id="cl">Done</button></div>
-  <p style="color:var(--m);font-size:.8em;margin:10px 0 0">Known recipes resolve instantly. New combinations are invented by AI Horde (anonymous key works but queues) and remembered forever, so every recipe stays consistent.</p>`;
+  <p style="color:var(--m);font-size:.8em;margin:10px 0 0">Known recipes resolve instantly. New combinations are invented by the selected AI backend and remembered forever, so every recipe stays consistent.</p>`;
 }
 $('#cfg').onclick=()=>{cfg();$('#m_cfg').classList.add('on');refreshWst()};
-$('#cfgc').oninput=e=>{const k=e.target.dataset.k;if(!k)return;const t=e.target;S.cfg[k]=t.type=='checkbox'?t.checked:t.type=='range'?+t.value:t.value;if(k=='theme')document.documentElement.dataset.theme=S.cfg.theme;if(k=='motion')document.body.classList.toggle('calm',!S.cfg.motion);if(k=='ondev'&&S.cfg.ondev&&!navigator.gpu)toast('⚠ WebGPU not available here — use a recent Chrome or Edge');if(k=='temp')t.previousElementSibling.textContent='Creativity '+t.value;save();badge();if(k=='wmodel')refreshWst()};
+$('#cfgc').oninput=e=>{const k=e.target.dataset.k;if(!k)return;const t=e.target;S.cfg[k]=t.type=='checkbox'?t.checked:t.type=='range'?+t.value:t.value;if(k=='theme')document.documentElement.dataset.theme=S.cfg.theme;if(k=='motion')document.body.classList.toggle('calm',!S.cfg.motion);if(k=='backend'&&S.cfg.backend=='ondev'&&!navigator.gpu)toast('⚠ WebGPU not available here — use a recent Chrome or Edge');if(k=='temp')t.previousElementSibling.textContent='Creativity '+t.value;save();badge();if(k=='wmodel')refreshWst();if(k=='backend'){cfg();refreshWst()}};
 $('#cfgc').onclick=e=>{
   if(e.target.id=='cl')$('#m_cfg').classList.remove('on');
   if(e.target.id=='wload'){toast('Loading on-device model…');getEngine().then(()=>{toast('✅ On-device model ready');refreshWst()},er=>toast('❌ '+esc(er.message)))}
   if(e.target.id=='wdel')delModel();
-  if(e.target.id=='tst'){toast('Testing AI Horde…');askAI('Water','Fire').then(r=>toast(r?`✅ ${S.cfg.ondev?'On-device':'AI Horde'} works — Water + Fire = ${r.e} ${esc(r.n)}`:'⚠ Reached the AI but got an unusable reply'),er=>toast('❌ '+esc(er.message)))}
+  if(e.target.id=='orlist'){const o=$('#orst');o.textContent='loading…';fetch('https://openrouter.ai/api/v1/models').then(r=>r.json()).then(j=>{ORM=j.data.map(m=>m.id).sort();$('#orm').innerHTML=ORM.map(m=>`<option value="${m}">`).join('');o.textContent=ORM.length+' models'}).catch(er=>o.textContent='failed: '+er.message)}
+  if(e.target.id=='tst'){toast('Testing AI…');askAI('Water','Fire').then(r=>toast(r?`✅ ${({ondev:'On-device',openrouter:'OpenRouter',horde:'AI Horde'})[S.cfg.backend]} works — Water + Fire = ${r.e} ${esc(r.n)}`:'⚠ Reached the AI but got an unusable reply'),er=>toast('❌ '+esc(er.message)))}
   if(e.target.id=='ex'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='alchemix-save.json';a.click()}
   if(e.target.id=='im')$('#file').click();
   if(e.target.id=='rs'&&confirm('Erase all discoveries?')){const c=S.cfg;S=D();S.cfg=c;save();$('#clear').click();sideRender();$('#m_cfg').classList.remove('on')}};
